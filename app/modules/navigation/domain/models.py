@@ -20,6 +20,7 @@ class EventoNavegacion(BaseModel):
     ocurrio_en: datetime
     ruta_patron: str
     path: str
+    document_id: str | None = None
     referrer: str | None = None
     utm: dict[str, str] = Field(default_factory=dict)
     dispositivo: str = "desconocido"
@@ -39,6 +40,7 @@ class EventoEntrante(BaseModel):
     type: TipoEvento = TipoEvento.PAGEVIEW
     ts: datetime | None = None
     path: str
+    document_id: str | None = Field(default=None, alias="documentId")
     host: str | None = None
     referrer: str | None = None
     session: str | None = None

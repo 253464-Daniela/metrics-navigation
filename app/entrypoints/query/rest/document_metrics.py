@@ -1,50 +1,101 @@
-"""Ruta REST para consulta de métricas de documentos por cms-core-api."""
+"""Rutas REST privadas para métricas reales por documento y por sitio."""
 
 from __future__ import annotations
 
-from typing import Optional
-from fastapi import APIRouter, Query, Request
+from typing import Any, Optional
+
+from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel
 
-router = APIRouter(prefix="/documents", tags=["documents-metrics"])
+from app.shared.security import require_internal_auth
+
+router = APIRouter(tags=["metrics-rest"], dependencies=[Depends(require_internal_auth)])
 
 
-class MetricSnapshotPayload(BaseModel):
+class ProvenancePayload(BaseModel):
+    source: str
+    channel: str
+    site_slug: str | None = None
+    date_from: str
+    date_to: str
+    isolated_by_tenant: bool = False
+
+
+class DocumentMetricsPayload(BaseModel):
     document_id: str
-    metric_reference_id: str
+    site_slug: str | None = None
+    source: str = "beacon"
+    provenance: ProvenancePayload
     views_total: int
+    unique_visitors: int
+    sessions_total: int
+    avg_dwell_time_sec: int
+    bounce_rate_bp: int
+
+
+class TopPageItem(BaseModel):
+    path: str
+    views: int
+
+
+class DailySeriesItem(BaseModel):
+    date: str
+    views: int
+    sessions: int
+
+
+class AgentTrafficBlock(BaseModel):
+    source: str = "edge_agents"
+    total_visits: int
+    by_category: dict[str, int]
+    top_agents: list[dict[str, Any]]
+
+
+class SiteMetricsPayload(BaseModel):
+    site_slug: str
+    source: str = "beacon"
+    provenance: ProvenancePayload
+    views_total: int
+    sessions_total: int
     unique_visitors: int
     avg_dwell_time_sec: int
     bounce_rate_bp: int
-    conversion_rate_bp: int
-    ad_impressions: int
-    post_lifecycle_stage: str
+    top_pages: list[TopPageItem]
+    daily_series: list[DailySeriesItem]
+    agent_traffic: AgentTrafficBlock
 
 
-@router.get("/{document_id}/metrics", response_model=MetricSnapshotPayload)
+@router.get("/documents/{document_id}/metrics", response_model=DocumentMetricsPayload)
 async def get_document_metrics(
     document_id: str,
     request: Request,
+    site_slug: Optional[str] = Query(None),
+    path: Optional[str] = Query(None),
     date_from: Optional[str] = Query(None),
     date_to: Optional[str] = Query(None),
-) -> MetricSnapshotPayload:
-    # Genera snapshot analítico con métricas calculadas o deduplicadas
-    # Se genera un metric_reference_id determinista/único para trazabilidad
-    ref_id = f"metric-ref-{document_id[:8]}"
-    
-    # En producción se consulta al repositorio de eventos/tráfico del contenedor si existe
-    container = getattr(request.app.state, "container", None)
-    total_views = 14520
-    unique_visitors = 9830
-
-    return MetricSnapshotPayload(
+) -> DocumentMetricsPayload:
+    container = request.app.state.container
+    data = await container.trafico_service.document_metrics(
         document_id=document_id,
-        metric_reference_id=ref_id,
-        views_total=total_views,
-        unique_visitors=unique_visitors,
-        avg_dwell_time_sec=215,
-        bounce_rate_bp=3450,
-        conversion_rate_bp=420,
-        ad_impressions=28400,
-        post_lifecycle_stage="CRECIMIENTO",
+        site_slug=site_slug,
+        path=path,
+        date_from=date_from,
+        date_to=date_to,
     )
+    return DocumentMetricsPayload(**data)
+
+
+@router.get("/sites/{site_slug}/metrics", response_model=SiteMetricsPayload)
+async def get_site_metrics(
+    site_slug: str,
+    request: Request,
+    date_from: Optional[str] = Query(None),
+    date_to: Optional[str] = Query(None),
+) -> SiteMetricsPayload:
+    container = request.app.state.container
+    data = await container.trafico_service.site_metrics(
+        site_slug=site_slug,
+        date_from=date_from,
+        date_to=date_to,
+    )
+    return SiteMetricsPayload(**data)

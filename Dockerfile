@@ -21,4 +21,4 @@ ENV BOOTSTRAP_ON_START=true
 ENV BEACON_RATE_LIMIT_PER_MINUTE=600
 
 # Comando
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]

@@ -46,8 +46,7 @@ async def test_mutacion_sin_admin_falla(client: AsyncClient):
         'mutation { crearSitio(input: {slug: "x", nombre: "X"}) { slug } }',
         admin=False,
     )
-    datos = respuesta.json()
-    assert datos["errors"][0]["extensions"]["code"] == "NO_AUTORIZADO"
+    assert respuesta.status_code == 401
 
 
 async def test_beacon_ingesta_y_trafico(client: AsyncClient, sitio):

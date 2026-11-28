@@ -116,7 +116,10 @@ class Container:
 
 
 async def build_container(settings: Settings) -> Container:
+    settings.validate_production_config()
     client = _crear_cliente(settings)
+    if settings.storage.strip().lower() == "mongo":
+        await client.admin.command("ping")
     db = client[settings.mongo_db]
 
     propiedades = MongoPropiedadRepository(db)
@@ -130,7 +133,7 @@ async def build_container(settings: Settings) -> Container:
     agente_evidencias = MongoEvidenciaRepository(db)
 
     await ensure_properties_indexes(db)
-    await ensure_navigation_indexes(db)
+    await ensure_navigation_indexes(db, retention_days=settings.event_retention_days)
     await ensure_edge_indexes(db)
     await ensure_agents_indexes(db)
     await ensure_alerts_indexes(db)
@@ -140,7 +143,7 @@ async def build_container(settings: Settings) -> Container:
     properties = PropertiesService(propiedades, dominios, canales)
     limiter = SlidingWindowLimiter(settings.beacon_rate_limit_per_minute)
     navigation = NavigationService(properties, eventos, limiter, settings.ip_hash_salt)
-    trafico = TraficoService(properties, eventos)
+    trafico = TraficoService(properties, eventos, agente_visitas=agente_visitas)
 
     agente_classifier = AgenteClassifier(agentes)
     agente_verificador = AgenteVerificador(
@@ -237,18 +240,24 @@ async def build_container(settings: Settings) -> Container:
 
 
 def _crear_cliente(settings: Settings):
-    if settings.storage == "memory":
+    settings.validate_production_config()
+    storage_mode = settings.storage.strip().lower()
+    mongo_uri = settings.resolved_mongo_uri
+
+    if storage_mode == "memory":
+        if not settings.es_local:
+            raise RuntimeError("STORAGE=memory está prohibido fuera de desarrollo/test.")
         return _cliente_memoria()
-    if settings.storage == "mongo":
-        if not settings.mongo_uri:
-            raise RuntimeError("STORAGE=mongo requiere MONGO_URI.")
-        return AsyncIOMotorClient(settings.mongo_uri, serverSelectionTimeoutMS=5000)
-    if settings.storage == "auto":
-        if settings.mongo_uri:
-            return AsyncIOMotorClient(settings.mongo_uri, serverSelectionTimeoutMS=5000)
+    if storage_mode == "mongo":
+        if not mongo_uri:
+            raise RuntimeError("STORAGE=mongo requiere MONGO_URI/MONGODB_URI.")
+        return AsyncIOMotorClient(mongo_uri, serverSelectionTimeoutMS=5000)
+    if storage_mode == "auto":
+        if mongo_uri:
+            return AsyncIOMotorClient(mongo_uri, serverSelectionTimeoutMS=5000)
         if settings.es_local:
             return _cliente_memoria()
-        raise RuntimeError("En produccion configura MONGO_URI o STORAGE=mongo.")
+        raise RuntimeError("En produccion configura MONGO_URI y STORAGE=mongo.")
     raise RuntimeError(f"STORAGE desconocido: {settings.storage}")
 
 

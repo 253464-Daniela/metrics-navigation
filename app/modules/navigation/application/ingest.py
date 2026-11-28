@@ -183,6 +183,7 @@ class NavigationService:
             ocurrio_en=ocurrio,
             ruta_patron=normalizar_ruta(path),
             path=path,
+            document_id=entrada.document_id[:128] if entrada.document_id else None,
             referrer=normalizar_referrer(entrada.referrer),
             utm=utm,
             dispositivo=dispositivos,
