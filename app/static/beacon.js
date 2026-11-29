@@ -171,25 +171,28 @@
     var cuerpo = JSON.stringify({ key: key, site: site, events: [evento] });
     if (debug && window.console) console.debug("[mcr]", evento);
 
+    if (typeof fetch === "function") {
+      try {
+        fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: cuerpo,
+          keepalive: true,
+          mode: "cors",
+          credentials: "omit",
+        }).catch(function () {});
+        return;
+      } catch (error) {
+        /* cae a sendBeacon */
+      }
+    }
     if (navigator.sendBeacon) {
       try {
         var blob = new Blob([cuerpo], { type: "application/json" });
-        if (navigator.sendBeacon(endpoint, blob)) return;
+        navigator.sendBeacon(endpoint, blob);
       } catch (error) {
-        /* cae a fetch */
+        /* sin red */
       }
-    }
-    try {
-      fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: cuerpo,
-        keepalive: true,
-        mode: "cors",
-        credentials: "omit",
-      }).catch(function () {});
-    } catch (error) {
-      /* sin red */
     }
   }
 
